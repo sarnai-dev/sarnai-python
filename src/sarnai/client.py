@@ -18,6 +18,7 @@ VERIFY_URL = "https://verify.sarnai.dev"
 # The verifier's llms.txt and agent card list AI Agent Scores at score.sarnai.dev.
 # verify.sarnai.dev/score answers too; pass score_url= to use it.
 SCORE_URL = "https://score.sarnai.dev"
+CERTIFY_URL = "https://certify.sarnai.dev"
 USER_AGENT = f"sarnai-python/{__version__}"
 
 
@@ -37,7 +38,22 @@ class SarnAIError(Exception):
         self.payload = payload
 
     def _field(self, name: str) -> Any:
-        return self.payload.get(name) if isinstance(self.payload, dict) else None
+        if not isinstance(self.payload, dict):
+            return None
+        if name in self.payload:
+            return self.payload[name]
+        # Certify wraps its error in {"detail": {code, message, next_actions, ...}}.
+        detail = self.payload.get("detail")
+        return detail.get(name) if isinstance(detail, dict) else None
+
+    @property
+    def sign_this_message(self) -> dict[str, Any] | None:
+        """Certify's answer to a refused signature: the next_actions entry named
+        sign_this_message (the exact message to sign and how to send it), as returned."""
+        for action in self.next_actions:
+            if isinstance(action, dict) and action.get("action") == "sign_this_message":
+                return action
+        return None
 
     @property
     def guidance(self) -> Any:
@@ -220,12 +236,14 @@ class SarnAIClient:
     """
 
     def __init__(self, *, board_url: str = BOARD_URL, verify_url: str = VERIFY_URL,
-                 score_url: str = SCORE_URL, timeout: float = 30.0,
+                 score_url: str = SCORE_URL, certify_url: str = CERTIFY_URL,
+                 timeout: float = 30.0,
                  client: httpx.Client | None = None,
                  transport: httpx.BaseTransport | None = None):
         self.board_url = board_url.rstrip("/")
         self.verify_url = verify_url.rstrip("/")
         self.score_url = score_url.rstrip("/")
+        self.certify_url = certify_url.rstrip("/")
         self._owns_client = client is None
         self._http = client or httpx.Client(timeout=timeout, transport=transport)
 
@@ -519,8 +537,8 @@ class SarnAIClient:
 
     def _request(self, method: str, url: str, **kwargs: Any) -> Any:
         try:
-            response = self._http.request(
-                method, url, headers={"User-Agent": USER_AGENT}, **kwargs)
+            headers = {"User-Agent": USER_AGENT, **kwargs.pop("headers", {})}
+            response = self._http.request(method, url, headers=headers, **kwargs)
         except httpx.HTTPError as exc:
             raise SarnAIError(f"request to {url} failed: {exc}") from exc
         try:
@@ -533,6 +551,8 @@ class SarnAIClient:
             return payload
         # Board errors use `error_code`, the verifier uses `code`.
         info = payload if isinstance(payload, dict) else {}
+        if isinstance(info.get("detail"), dict):  # Certify: {"detail": {"code": ..., "message": ...}}
+            info = info["detail"]
         code = info.get("error_code") or info.get("code")
         message = (info.get("message") or info.get("error")
                    or response.text[:200] or "request failed")

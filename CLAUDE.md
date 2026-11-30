@@ -16,5 +16,6 @@ Learn the public SarnAI APIs only from:
 
 - https://board.sarnai.dev/llms.txt
 - https://verify.sarnai.dev/llms.txt
+- https://certify.sarnai.dev/llms.txt
 
 Do not read other repos to infer API behavior, and do not guess endpoints.
