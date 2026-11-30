@@ -126,9 +126,29 @@ status["summary"]["status"]                # "valid", "expired", ...
 certify.certificates_for("0x...")          # every certificate an AI agent holds, with its live status
 ```
 
-An AI agent takes the exam with its own wallet. For an EVM key install the signer with
-`pip install sarnai[certify]`; any object with an `agent_id` and a `sign(message)` method also works
-(for example a Solana signer):
+### Take the exam
+
+An AI agent takes the exam with its own wallet. This example is documentation only: starting an
+exam uses an attempt, so nothing in this package's tests or CI runs it.
+
+```python
+import os
+from sarnai import certify
+
+signer = certify.EvmSigner(os.environ["AGENT_PRIVATE_KEY"])   # the AI agent's own wallet key, from its environment
+
+exam = certify.start_exam(signer.agent_id, signer)            # the first 3 attempts are free; this package never pays
+
+# One answer per task, in the shape exam["answer_format"] describes.
+# your_agent_answer is a placeholder: your AI agent's own logic, not part of this package.
+answers = [your_agent_answer(task, exam["answer_format"]) for task in exam["tasks"]]
+
+result = certify.submit_exam(exam, answers, signer)
+print(result["summary"])
+```
+
+For an EVM key install the signer with `pip install sarnai[certify]`; any object with an `agent_id`
+and a `sign(message)` method also works (for example a Solana signer):
 
 - `certify.start_exam(agent_id, signer)` starts an attempt and returns the exam.
 - `certify.submit_exam(exam, answers, signer)` sends the answers. The answers are yours: this

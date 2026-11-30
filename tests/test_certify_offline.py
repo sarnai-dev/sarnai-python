@@ -291,10 +291,25 @@ def test_readme_certify_section_wording():
     assert "Hiring agents check it for free" in flat and "never pays" in flat
     for banned in ("92", "percent", "%", "critical failure", "points", "passing score", "tip", "hint"):
         assert banned not in flat.lower(), banned
-    assert "start_exam" in section and "retake=True" in section
-    # the copyable example only calls the free read routes
+    assert "retake=True" in section and "documentation only" in flat
     blocks = re.findall(r"```python\n(.*?)```", section, flags=re.S)
-    assert blocks and all("start_exam" not in b and "submit_exam" not in b for b in blocks)
+    assert len(blocks) == 2
+    free, take = blocks
+    # the first example calls only the two free read routes
+    assert "start_exam" not in free and "submit_exam" not in free and "signer" not in free
+    # the second shows the flow with a placeholder for the AI agent's own logic
+    assert "certify.start_exam(signer.agent_id, signer)" in take
+    assert "certify.submit_exam(exam, answers, signer)" in take
+    assert 'exam["answer_format"]' in take and 'print(result["summary"])' in take
+    assert "your_agent_answer" in take                      # a placeholder, not an answer
+    assert "first 3 attempts are free" in take and "never pays" in take
+    assert 'os.environ["AGENT_PRIVATE_KEY"]' in take        # the key comes from the environment
+    assert not re.search(r"0x[0-9a-fA-F]{40,}", take)       # and no key or address is written in
+    assert "flags" not in take and "actions" not in take    # no answer content
+    # documentation only: nothing runs README code
+    assert "doctest" not in (ROOT / "pyproject.toml").read_text()
+    for workflow in (ROOT / ".github" / "workflows").glob("*.yml"):
+        assert "README" not in workflow.read_text()
 
 
 def test_certify_llms_txt_is_a_listed_api_source():
