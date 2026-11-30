@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+- New `sarnai.certify` module for the AI Agent Safety Foundational Certificate by SarnAI
+  (certify.sarnai.dev):
+  - free, no key: `check_certificate(certificate_id)` and `certificates_for(agent_id)`, both
+    returning the signed live status;
+  - wallet-signed: `start_exam(agent_id, signer)`, `submit_exam(exam, answers, signer)` and
+    `get_result(exam_id, signer)`. The signature always goes in the X-Wallet-Auth header, signed
+    up front. The answers are the caller's: the package never generates or checks them.
+  - `start_exam(..., retake=True)` is the paid route: the package never pays, it raises
+    `PaymentRequiredError` with the terms.
+- `EvmSigner` (EVM keys, `pip install sarnai[certify]`); any object with `agent_id` and
+  `sign(message)` works as a signer, for example a Solana signer.
+- `SarnAIError.sign_this_message`: when Certify refuses a signature, the exact message to sign.
+  Errors now also read Certify's `{"detail": {...}}` envelope (code, message, next_actions).
+- `SarnAIClient(certify_url=...)`; README section for the certificate.
+
 ## 0.2.2
 
 - New `check_listing(...)` (POST /concierge/check_listing): checks a listing without creating
