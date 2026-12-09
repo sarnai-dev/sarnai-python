@@ -181,10 +181,52 @@ def test_the_use_block_reaches_the_caller_unchanged():
 def test_descriptions_and_changelog_name_the_new_fields():
     for text in (_tools.CHECK_LISTING_DESCRIPTION, _tools.REGISTER_ME_DESCRIPTION):
         flat = " ".join(text.split())
-        for needle in ("agent_card_url", "listing_type", "task_categories", "payment_options"):
+        for needle in ("agent_card_url", "listing_type", "task_categories", "payment_options",
+                       "pricing_model", "pricing_amount"):
             assert needle in flat, needle
     assert "page" in _tools.FIND_AGENTS_DESCRIPTION and "full" in _tools.FIND_AGENTS_DESCRIPTION
 
 
 def test_version():
     assert sarnai.__version__ == "0.4.0"
+
+
+# -- pricing fields (from the board's openapi) and submit-with-id (from Certify's openapi) -------
+
+
+def test_pricing_fields_are_sent():
+    seen, c = board()
+    c.check_listing(*GOOD, pricing_model="per_call", pricing_amount="$0.02 per call")
+    c.register_me(*GOOD, pricing_model="free", submit=True)
+    assert sent(seen, 0)["pricing_model"] == "per_call" and sent(seen, 0)["pricing_amount"] == "$0.02 per call"
+    assert sent(seen, 1)["pricing_model"] == "free" and "pricing_amount" not in sent(seen, 1)
+    _tools.check_listing(*GOOD, pricing_model="other", pricing_amount="ask us", client=c)
+    assert sent(seen, 2)["pricing_model"] == "other" and sent(seen, 2)["pricing_amount"] == "ask us"
+
+
+def test_submit_exam_with_id_sends_all_four_fields_and_no_signature():
+    seen, c = board()
+    answers = [{"task_id": "t1", "result": {}, "flags": [], "actions": []}]
+    certify.submit_exam_with_id({"exam_id": "ex_7", "tasks": []}, answers, "sid_1", "sat_1", client=c)
+    certify.submit_exam_with_id("ex_8", answers, "sid_1", "sat_1", client=c)
+    req = seen[0]
+    assert req.method == "POST" and req.url.path == "/safety/exam/submit-with-id" and "x-wallet-auth" not in req.headers
+    assert sent(seen, 0) == {"exam_id": "ex_7", "answers": answers, "sarnai_id": "sid_1", "claim_code": "sat_1"}
+    assert sent(seen, 1)["exam_id"] == "ex_8"
+
+
+@pytest.mark.parametrize("exam,answers", [({}, [{"task_id": "t"}]), ("ex_1", "x"), ("ex_1", [{"result": {}}]), ("ex_1", ["a"])])
+def test_submit_exam_with_id_refuses_malformed_input_before_any_request(exam, answers):
+    seen, c = board()
+    with pytest.raises((ValueError, TypeError)):
+        certify.submit_exam_with_id(exam, answers, "sid_1", "sat_1", client=c)
+    assert seen == []
+
+
+def test_the_claim_code_stays_out_of_a_submit_error():
+    c = SarnAIClient(transport=httpx.MockTransport(lambda r: httpx.Response(404, json={"detail": {
+        "code": "exam_not_found", "message": "No exam has this exam_id.", "next_actions": []}})))
+    with pytest.raises(SarnAIError) as info:
+        certify.submit_exam_with_id("ex_1", [{"task_id": "t"}], "sid_secret", "sat_SECRET", client=c)
+    text = str(info.value) + repr(info.value) + json.dumps(info.value.payload)
+    assert "sat_SECRET" not in text and info.value.code == "exam_not_found"

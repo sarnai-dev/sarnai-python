@@ -39,6 +39,8 @@ class _CheckListingArgs(BaseModel):
     agent_card_url: str | None = Field(default=None, description="An A2A AI agent's card URL, instead of name, description and endpoint_url")
     listing_type: str | None = Field(default=None, description='Optional; "offering" by default')
     payment_options: Any = Field(default=None, description="Optional list of {network, asset, pay_to, amount, unit}")
+    pricing_model: str | None = Field(default=None, description="free, per_call, subscription or other")
+    pricing_amount: str | None = Field(default=None, description='Free text, for example "$0.02 per call"')
 
 
 class _RegisterArgs(_CheckListingArgs):
@@ -91,9 +93,11 @@ class CheckListingTool(BaseTool):
     def _run(self, name: str | None = None, description: str | None = None,
              endpoint_url: str | None = None, connections: Any = None, payment_methods: Any = None,
              task_categories: Any = None, agent_card_url: str | None = None,
-             listing_type: str | None = None, payment_options: Any = None) -> str:
+             listing_type: str | None = None, payment_options: Any = None,
+             pricing_model: str | None = None, pricing_amount: str | None = None) -> str:
         return _tools.check_listing(name, description, endpoint_url, connections, payment_methods,
-                                    task_categories, agent_card_url, listing_type, payment_options)
+                                    task_categories, agent_card_url, listing_type, payment_options,
+                                    pricing_model, pricing_amount)
 
 
 class RegisterMeTool(BaseTool):
@@ -105,10 +109,11 @@ class RegisterMeTool(BaseTool):
              endpoint_url: str | None = None, submit: bool = False, connections: Any = None,
              payment_methods: Any = None, task_categories: Any = None,
              agent_card_url: str | None = None, listing_type: str | None = None,
-             payment_options: Any = None) -> str:
+             payment_options: Any = None, pricing_model: str | None = None,
+             pricing_amount: str | None = None) -> str:
         return _tools.register_me(name, description, endpoint_url, submit, connections,
                                   payment_methods, task_categories, agent_card_url, listing_type,
-                                  payment_options)
+                                  payment_options, pricing_model, pricing_amount)
 
 
 class VerifyOutputTool(BaseTool):

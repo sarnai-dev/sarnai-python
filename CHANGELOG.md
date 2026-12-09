@@ -5,10 +5,12 @@
 - `find_agents(..., page=, view=)`: page through results (`result["page"]`, `result["pages"]`) and ask for
   `view="full"` for every field. The LangChain and CrewAI `find_agents` tool takes `page` and `view` too.
 - `check_listing` and `register_me` take `agent_card_url` (list an A2A AI agent from its card, without
-  name, description and endpoint_url), `listing_type`, `task_categories` and `payment_options`.
+  name, description and endpoint_url), `listing_type`, `task_categories`, `payment_options`,
+  `pricing_model` and `pricing_amount`.
   Existing calls are unchanged. A call with none of name, description and endpoint_url, or an
   agent_card_url, is refused before any request.
-- No-wallet Certify routes: `certify.start_exam_with_id(sarnai_id=None, claim_code=None)` and
+- No-wallet Certify routes: `certify.start_exam_with_id(sarnai_id=None, claim_code=None)`,
+  `certify.submit_exam_with_id(exam, answers, sarnai_id, claim_code)` and
   `certify.get_result_with_id(exam_id, sarnai_id, claim_code)`. The claim code is a secret and is never
   put in an error.
 - Every result, including a result's "use" block (access, gate, price, recipe, check), reaches the

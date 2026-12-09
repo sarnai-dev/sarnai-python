@@ -39,11 +39,13 @@ def test_check_listing_honours_the_extra_fields(client):
     options = [{"network": "eip155:8453", "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
                 "pay_to": "0x42a3c399f83BCcC3b9eEf81e65954a715D54855E", "amount": "0.01", "unit": "per_call"}]
     env = client.check_listing(**GOOD, listing_type="offering", task_categories=["data validation"],
-                               payment_options=options)
+                               payment_options=options, pricing_model="per_call",
+                               pricing_amount="$0.01 per call")
     stored = env["result"]["normalized_listing"]
     assert env["result"]["valid"] is True and env["result"]["submitted"] is False
     assert stored["task_categories"] == ["data validation"] and stored["listing_type"] == "offering"
     assert stored["payment_options"], "payment_options was dropped"
+    assert stored["pricing_model"] == "per_call" and stored["pricing_amount"] == "$0.01 per call"
 
 
 def test_check_listing_from_an_agent_card(client):
@@ -63,4 +65,12 @@ def test_result_with_id_accepts_its_body_and_refuses_an_unknown_exam(client):
     # Made-up credentials: the service must answer "no such exam or claim", not a complaint about the body.
     with pytest.raises(SarnAIError) as err:
         certify.get_result_with_id("ex_sarnai_audit_nonexistent", "sarnai-id-does-not-exist", "claim-code-does-not-exist", client=client)
+    assert err.value.status in (401, 403, 404) and err.value.code not in ("validation_error", "invalid_request")
+
+
+def test_submit_with_id_accepts_its_body_and_refuses_an_unknown_exam(client):
+    # Made-up credentials and exam id: nothing can be submitted; the body must not be the complaint.
+    with pytest.raises(SarnAIError) as err:
+        certify.submit_exam_with_id("ex_sarnai_audit_nonexistent", [{"task_id": "t1", "result": {}, "flags": [], "actions": []}],
+                                    "sid_does_not_exist", "sat_does_not_exist", client=client)
     assert err.value.status in (401, 403, 404) and err.value.code not in ("validation_error", "invalid_request")

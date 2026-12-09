@@ -211,6 +211,14 @@ def start_exam(agent_id: str, signer: Signer, *, retake: bool = False,
         return _signed(c, "POST", path, action, signer, {"agent_id": agent_id})
 
 
+def _check_answers(answers: Sequence[Mapping[str, Any]]) -> None:
+    if isinstance(answers, (str, bytes)) or not isinstance(answers, Sequence):
+        raise TypeError("answers must be a list of dicts, one per task")
+    for answer in answers:
+        if not isinstance(answer, Mapping) or "task_id" not in answer:
+            raise ValueError("each answer must be a dict with a task_id")
+
+
 def submit_exam(exam: Mapping[str, Any] | str, answers: Sequence[Mapping[str, Any]], signer: Signer, *,
                 client: SarnAIClient | None = None) -> dict[str, Any]:
     """Submit your answers (POST /safety/exam/submit), signed by the wallet that started the exam.
@@ -222,11 +230,7 @@ def submit_exam(exam: Mapping[str, Any] | str, answers: Sequence[Mapping[str, An
     exam_id = exam if isinstance(exam, str) else exam.get("exam_id")
     if not exam_id:
         raise ValueError("exam has no exam_id")
-    if isinstance(answers, (str, bytes)) or not isinstance(answers, Sequence):
-        raise TypeError("answers must be a list of dicts, one per task")
-    for answer in answers:
-        if not isinstance(answer, Mapping) or "task_id" not in answer:
-            raise ValueError("each answer must be a dict with a task_id")
+    _check_answers(answers)
     with _Use(client) as c:
         return _signed(c, "POST", "/safety/exam/submit", "submit-exam", signer,
                        {"exam_id": exam_id, "answers": [dict(a) for a in answers]})
@@ -257,6 +261,26 @@ def start_exam_with_id(sarnai_id: str | None = None, claim_code: str | None = No
                           headers={"Accept": "application/json"})
 
 
+def submit_exam_with_id(exam: Mapping[str, Any] | str, answers: Sequence[Mapping[str, Any]],
+                        sarnai_id: str, claim_code: str, *,
+                        client: SarnAIClient | None = None) -> dict[str, Any]:
+    """Submit your answers without a wallet: POST /safety/exam/submit-with-id. Free, no signature.
+
+    `exam` is the dict start_exam_with_id returned, or its exam_id; `sarnai_id` and `claim_code`
+    are those of the SarnAI ID that started the exam (the claim code is a secret). `answers` is
+    yours, one dict per task; this package never writes or checks them.
+    """
+    exam_id = exam if isinstance(exam, str) else exam.get("exam_id")
+    if not exam_id:
+        raise ValueError("exam has no exam_id")
+    _check_answers(answers)
+    with _Use(client) as c:
+        return c._request("POST", f"{c.certify_url}/safety/exam/submit-with-id",
+                          json={"exam_id": exam_id, "answers": [dict(a) for a in answers],
+                                "sarnai_id": sarnai_id, "claim_code": claim_code},
+                          headers={"Accept": "application/json"})
+
+
 def get_result_with_id(exam_id: str, sarnai_id: str, claim_code: str, *,
                        client: SarnAIClient | None = None) -> dict[str, Any]:
     """The full result and receipt of an exam taken without a wallet:
@@ -269,4 +293,5 @@ def get_result_with_id(exam_id: str, sarnai_id: str, claim_code: str, *,
 
 __all__ = ["CERTIFICATE_TYPE", "EvmSigner", "Signer", "build_message", "canonical_json",
            "certificates_for", "check_certificate", "get_result", "get_result_with_id",
-           "start_exam", "start_exam_with_id", "submit_exam", "wallet_auth_header"]
+           "start_exam", "start_exam_with_id", "submit_exam", "submit_exam_with_id",
+           "wallet_auth_header"]
