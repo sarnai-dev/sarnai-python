@@ -136,4 +136,4 @@ def test_langchain_check_listing_tool():
 
 
 def test_version():
-    assert sarnai.__version__ == "0.3.0"
+    assert sarnai.__version__ == "0.4.0"

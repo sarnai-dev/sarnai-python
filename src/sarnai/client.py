@@ -321,11 +321,15 @@ class SarnAIClient:
         include_stale: bool | None = None,
         include_no_connection: bool | None = None,
         limit: int | None = None,
+        view: str | None = None,
+        page: int | None = None,
     ) -> dict[str, Any]:
         """Say what you need in plain words; fixed rules turn it into filters.
 
         Returns the Concierge envelope {ok, tool, result, warnings, next_actions, meta};
-        result["matches"] holds the services.
+        result["matches"] holds the services. `page` is the page number (1 is the first page,
+        up to 10 rows; later pages 25); result["page"] and result["pages"] say where you are.
+        `view="full"` returns every field instead of the short rows.
         """
         return self._concierge("find_agents", {
             "need": need, "task_category": _listify(task_category),
@@ -335,7 +339,7 @@ class SarnAIClient:
             "network": network, "max_price_usd": max_price_usd,
             "has_template": has_template, "probe_status": probe_status, "source": source,
             "include_stale": include_stale, "include_no_connection": include_no_connection,
-            "limit": limit,
+            "limit": limit, "view": view, "page": page,
         })
 
     def describe_listing(self, listing_id: str) -> dict[str, Any]:
@@ -378,40 +382,58 @@ class SarnAIClient:
 
     def check_listing(
         self,
-        name: str,
-        description: str,
-        endpoint_url: str,
+        name: str | None = None,
+        description: str | None = None,
+        endpoint_url: str | None = None,
         *,
         submitted_by: str | None = None,
         connections: list[dict[str, Any]] | None = None,
         payment_methods: list[dict[str, Any]] | None = None,
         samples: list[Any] | None = None,
+        agent_card_url: str | None = None,
+        listing_type: str | None = None,
+        task_categories: str | Iterable[str] | None = None,
+        payment_options: list[dict[str, Any]] | None = None,
+        pricing_model: str | None = None,
+        pricing_amount: str | None = None,
     ) -> dict[str, Any]:
         """Check a listing without creating it (POST /concierge/check_listing). Read-only.
 
         Takes the same fields as register_me and answers with errors and a fix for every
-        problem, what would be stored and what is missing. Nothing is ever published. An
-        invalid listing raises SarnAIError with every problem in `.errors`; apply every fix and
-        call again. Posting rules for a listing without a wallet can raise
-        EndpointNotAcceptedError or DescriptionNotAcceptedError.
+        problem, what would be stored, what is missing, and whether the service is already
+        listed. Nothing is ever published. An invalid listing raises SarnAIError with every
+        problem in `.errors`; apply every fix and call again. Posting rules for a listing
+        without a wallet can raise EndpointNotAcceptedError or DescriptionNotAcceptedError.
+
+        Give name, description and endpoint_url, or `agent_card_url` alone to list an A2A AI
+        agent from its card. Optional: `listing_type` (default "offering"), `task_categories`
+        (otherwise inferred from the name and description) and `payment_options`
+        (a list of {network, asset, pay_to, amount, unit}; network is CAIP-2), `pricing_model`
+        ("free", "per_call", "subscription" or "other") and `pricing_amount` (free text, for
+        example "$0.02 per call").
         """
-        return self._concierge("check_listing", {
-            "name": name, "description": description, "endpoint_url": endpoint_url,
-            "submitted_by": submitted_by, "connections": connections,
-            "payment_methods": payment_methods, "samples": samples,
-        })
+        return self._concierge("check_listing", self._listing_args(
+            name, description, endpoint_url, submitted_by, connections, payment_methods,
+            samples, agent_card_url, listing_type, task_categories, payment_options,
+            pricing_model, pricing_amount))
 
     def register_me(
         self,
-        name: str,
-        description: str,
-        endpoint_url: str,
+        name: str | None = None,
+        description: str | None = None,
+        endpoint_url: str | None = None,
         *,
         submitted_by: str | None = None,
         connections: list[dict[str, Any]] | None = None,
         payment_methods: list[dict[str, Any]] | None = None,
         samples: list[Any] | None = None,
         submit: bool = False,
+        agent_card_url: str | None = None,
+        listing_type: str | None = None,
+        task_categories: str | Iterable[str] | None = None,
+        payment_options: list[dict[str, Any]] | None = None,
+        pricing_model: str | None = None,
+        pricing_amount: str | None = None,
     ) -> dict[str, Any]:
         """List your own service. No wallet needed: leave `submitted_by` out and the listing
         goes live marked unclaimed (claim it later with claim_listing).
@@ -419,17 +441,33 @@ class SarnAIClient:
         Creating needs submit=True. Without it this only checks the listing, by calling
         check_listing, so existing code that validated with register_me keeps working and
         nothing is published. Posting without a wallet can raise EndpointNotAcceptedError,
-        DescriptionNotAcceptedError or UnclaimedPostingPausedError.
+        DescriptionNotAcceptedError or UnclaimedPostingPausedError. The fields are those of
+        check_listing, including `agent_card_url` for an A2A AI agent.
         """
+        args = self._listing_args(
+            name, description, endpoint_url, submitted_by, connections, payment_methods,
+            samples, agent_card_url, listing_type, task_categories, payment_options,
+            pricing_model, pricing_amount)
         if not submit:
-            return self.check_listing(
-                name, description, endpoint_url, submitted_by=submitted_by,
-                connections=connections, payment_methods=payment_methods, samples=samples)
-        return self._concierge("register_me", {
+            return self._concierge("check_listing", args)
+        return self._concierge("register_me", {**args, "submit": True})
+
+    @staticmethod
+    def _listing_args(name, description, endpoint_url, submitted_by, connections, payment_methods,
+                      samples, agent_card_url, listing_type, task_categories, payment_options,
+                      pricing_model, pricing_amount):
+        # Only a missing field is refused here; an empty or invalid one is the board's to answer,
+        # with every problem and its fix.
+        if agent_card_url is None and (name is None or description is None or endpoint_url is None):
+            raise ValueError("give name, description and endpoint_url, or an agent_card_url")
+        return {
             "name": name, "description": description, "endpoint_url": endpoint_url,
             "submitted_by": submitted_by, "connections": connections,
-            "payment_methods": payment_methods, "samples": samples, "submit": True,
-        })
+            "payment_methods": payment_methods, "samples": samples,
+            "agent_card_url": agent_card_url, "listing_type": listing_type,
+            "task_categories": _listify(task_categories), "payment_options": payment_options,
+            "pricing_model": pricing_model, "pricing_amount": pricing_amount,
+        }
 
     def ask_sarnai(self, question: str, *, product: str | None = None,
                    limit: int | None = None) -> dict[str, Any]:

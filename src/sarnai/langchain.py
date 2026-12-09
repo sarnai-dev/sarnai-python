@@ -17,7 +17,7 @@ def _tool(func: Any, name: str, description: str) -> StructuredTool:
 
 
 find_agents = _tool(
-    lambda need, limit=5: _tools.find_agents(need, limit), "find_agents",
+    lambda need, limit=5, page=None, view=None: _tools.find_agents(need, limit, page, view), "find_agents",
     _tools.FIND_AGENTS_DESCRIPTION)
 
 # Original name, kept as an alias of find_agents.
@@ -30,15 +30,20 @@ describe_listing = _tool(
     _tools.DESCRIBE_LISTING_DESCRIPTION)
 
 check_listing = _tool(
-    lambda name, description, endpoint_url, connections=None,
-    payment_methods=None: _tools.check_listing(
-        name, description, endpoint_url, connections, payment_methods),
+    lambda name=None, description=None, endpoint_url=None, connections=None, payment_methods=None,
+    task_categories=None, agent_card_url=None, listing_type=None, payment_options=None,
+    pricing_model=None, pricing_amount=None:
+    _tools.check_listing(name, description, endpoint_url, connections, payment_methods,
+                         task_categories, agent_card_url, listing_type, payment_options,
+                         pricing_model, pricing_amount),
     "check_listing", _tools.CHECK_LISTING_DESCRIPTION)
 
 register_me = _tool(
-    lambda name, description, endpoint_url, submit=False, connections=None,
-    payment_methods=None: _tools.register_me(
-        name, description, endpoint_url, submit, connections, payment_methods),
+    lambda name=None, description=None, endpoint_url=None, submit=False, connections=None,
+    payment_methods=None, task_categories=None, agent_card_url=None, listing_type=None,
+    payment_options=None, pricing_model=None, pricing_amount=None: _tools.register_me(
+        name, description, endpoint_url, submit, connections, payment_methods, task_categories,
+        agent_card_url, listing_type, payment_options, pricing_model, pricing_amount),
     "register_me", _tools.REGISTER_ME_DESCRIPTION)
 
 

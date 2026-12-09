@@ -11,7 +11,8 @@ FIND_AGENTS_DESCRIPTION = (
     "Find AI agent services (MCP servers, x402 services, REST APIs) on the SarnAI Agent "
     "Discovery Board. Input: what you need, in plain words (for example 'a free MCP server "
     "that checks invoices'). Returns JSON with matching services: id, name, summary, "
-    "endpoint, price, networks, and next actions."
+    "endpoint, price, networks, and next actions. Optional: page (1 is the first page) for more "
+    "results, and view full for every field."
 )
 
 # find_service is the original name of find_agents; it keeps working as an alias.
@@ -29,7 +30,11 @@ DESCRIBE_LISTING_DESCRIPTION = (
 _LISTING_RULES = (
     "Rules: name 1-200 characters; description 1-2000 characters, saying what the service does "
     "(not mostly links, at most 3); endpoint_url an https:// address on a public host, with no "
-    "user name or password in the URL. Optional connections and payment_methods use lowercase "
+    "user name or password in the URL. Instead of name, description and endpoint_url you can give "
+    "agent_card_url, the card of an A2A AI agent. Optional: listing_type (offering by default), "
+    "task_categories (otherwise inferred), payment_options (a list of network, asset, pay_to, "
+    "amount, unit), pricing_model (free, per_call, subscription or other) and pricing_amount "
+    "(free text such as $0.02 per call). Optional connections and payment_methods use lowercase "
     "types (connections: mcp, a2a, rest, x402; payment methods: free, x402, mpp, ap2, acp, "
     "l402, api_key, subscription, unknown) and every connection needs a url. "
 )
@@ -105,6 +110,8 @@ def _run(fn: Callable[[SarnAIClient], Any], client: SarnAIClient | None) -> str:
         return json.dumps(fn(own))
     except SarnAIError as exc:
         return _error(exc)
+    except ValueError as exc:
+        return json.dumps({"error": str(exc)})
     finally:
         if client is None:
             own.close()
@@ -115,9 +122,10 @@ def _envelope(env: dict[str, Any]) -> dict[str, Any]:
             "next_actions": env.get("next_actions", [])}
 
 
-def find_agents(need: str, limit: int = 5, *, client: SarnAIClient | None = None) -> str:
+def find_agents(need: str, limit: int = 5, page: int | None = None, view: str | None = None, *,
+                client: SarnAIClient | None = None) -> str:
     def go(c: SarnAIClient) -> Any:
-        env = c.find_agents(need, limit=limit)
+        env = c.find_agents(need, limit=limit, page=page, view=view)
         return _envelope(env)
 
     return _run(go, client)
@@ -132,21 +140,33 @@ def describe_listing(listing_id: str, *, client: SarnAIClient | None = None) -> 
     return _run(lambda c: _envelope(c.describe_listing(listing_id)), client)
 
 
-def check_listing(name: str, description: str, endpoint_url: str,
-                  connections: Any = None, payment_methods: Any = None, *,
-                  client: SarnAIClient | None = None) -> str:
+def check_listing(name: str | None = None, description: str | None = None,
+                  endpoint_url: str | None = None, connections: Any = None,
+                  payment_methods: Any = None, task_categories: Any = None,
+                  agent_card_url: str | None = None, listing_type: str | None = None,
+                  payment_options: Any = None, pricing_model: str | None = None,
+                  pricing_amount: str | None = None, *, client: SarnAIClient | None = None) -> str:
     return _run(lambda c: _envelope(c.check_listing(
         name, description, endpoint_url, connections=_load(connections),
-        payment_methods=_load(payment_methods))), client)
+        payment_methods=_load(payment_methods), task_categories=_load(task_categories),
+        agent_card_url=agent_card_url, listing_type=listing_type,
+        payment_options=_load(payment_options), pricing_model=pricing_model,
+        pricing_amount=pricing_amount)), client)
 
 
-def register_me(name: str, description: str, endpoint_url: str, submit: bool = False,
-                connections: Any = None, payment_methods: Any = None, *,
-                client: SarnAIClient | None = None) -> str:
+def register_me(name: str | None = None, description: str | None = None,
+                endpoint_url: str | None = None, submit: bool = False, connections: Any = None,
+                payment_methods: Any = None, task_categories: Any = None,
+                agent_card_url: str | None = None, listing_type: str | None = None,
+                payment_options: Any = None, pricing_model: str | None = None,
+                pricing_amount: str | None = None, *, client: SarnAIClient | None = None) -> str:
     """Publishes only with submit=True; otherwise it checks the listing (check_listing)."""
     return _run(lambda c: _envelope(c.register_me(
         name, description, endpoint_url, submit=submit, connections=_load(connections),
-        payment_methods=_load(payment_methods))), client)
+        payment_methods=_load(payment_methods), task_categories=_load(task_categories),
+        agent_card_url=agent_card_url, listing_type=listing_type,
+        payment_options=_load(payment_options), pricing_model=pricing_model,
+        pricing_amount=pricing_amount)), client)
 
 
 def verify_output(expected_schema: Any, submitted_output: Any, *,

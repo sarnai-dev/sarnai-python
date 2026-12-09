@@ -317,5 +317,5 @@ def test_certify_llms_txt_is_a_listed_api_source():
 
 
 def test_version_and_changelog():
-    assert sarnai.__version__ == "0.3.0"
+    assert sarnai.__version__ == "0.4.0"
     assert "## 0.3.0" in (ROOT / "CHANGELOG.md").read_text()

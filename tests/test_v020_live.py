@@ -63,7 +63,12 @@ def test_facets_and_template(client):
 
 def test_ownership_and_claim_failure_path(client):
     listing_id = client.search_listings("web search", limit=1)["listings"][0]["id"]
-    info = client.ownership(listing_id, "0x" + "1" * 40)
+    try:
+        info = client.ownership(listing_id, "0x" + "1" * 40)
+    except SarnAIError as exc:
+        if exc.code == "rate_limited":  # the board's own daily cap on this endpoint, shared by all callers
+            pytest.skip(f"board daily cap reached: {exc}")
+        raise
     assert info["listing_id"] == listing_id
     # A claim on a listing that does not exist changes nothing.
     with pytest.raises(SarnAIError) as err:
