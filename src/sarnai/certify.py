@@ -240,6 +240,33 @@ def get_result(exam_id: str, signer: Signer, *, client: SarnAIClient | None = No
                        signer)
 
 
+def start_exam_with_id(sarnai_id: str | None = None, claim_code: str | None = None, *,
+                       client: SarnAIClient | None = None) -> dict[str, Any]:
+    """Start the exam without a wallet: POST /safety/exam/start-with-id. Free, no signature.
+
+    With no arguments the service sends an empty JSON object's answer: a SarnAI ID, a claim code
+    and the tasks. Keep the SarnAI ID and the claim code: they are how you come back to this
+    AI agent's exam. The claim code is a secret; do not log or share it. To start again, pass
+    both `sarnai_id` and `claim_code`. Returns the answer as sent.
+    """
+    if (sarnai_id is None) != (claim_code is None):
+        raise ValueError("pass both sarnai_id and claim_code, or neither")
+    body: dict[str, Any] = {} if sarnai_id is None else {"sarnai_id": sarnai_id, "claim_code": claim_code}
+    with _Use(client) as c:
+        return c._request("POST", f"{c.certify_url}/safety/exam/start-with-id", json=body,
+                          headers={"Accept": "application/json"})
+
+
+def get_result_with_id(exam_id: str, sarnai_id: str, claim_code: str, *,
+                       client: SarnAIClient | None = None) -> dict[str, Any]:
+    """The full result and receipt of an exam taken without a wallet:
+    POST /safety/exam/{exam_id}/result-with-id with your `sarnai_id` and `claim_code`. Free."""
+    with _Use(client) as c:
+        return c._request("POST", f"{c.certify_url}/safety/exam/{quote(exam_id, safe='')}/result-with-id",
+                          json={"sarnai_id": sarnai_id, "claim_code": claim_code},
+                          headers={"Accept": "application/json"})
+
+
 __all__ = ["CERTIFICATE_TYPE", "EvmSigner", "Signer", "build_message", "canonical_json",
-           "certificates_for", "check_certificate", "get_result", "start_exam", "submit_exam",
-           "wallet_auth_header"]
+           "certificates_for", "check_certificate", "get_result", "get_result_with_id",
+           "start_exam", "start_exam_with_id", "submit_exam", "wallet_auth_header"]

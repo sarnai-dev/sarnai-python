@@ -158,7 +158,7 @@ def test_langchain_tools_and_legacy_names():
 
 
 def test_version_matches_user_agent():
-    assert sarnai.__version__ == "0.3.0"
+    assert sarnai.__version__ == "0.4.0"
 
 
 # -- public wording --------------------------------------------------------
