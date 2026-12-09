@@ -32,7 +32,9 @@ def test_find_agents_pages(client):
 def test_find_agents_full_view(client):
     short = client.find_agents("web search", limit=2)["result"]["matches"][0]
     full = client.find_agents("web search", limit=2, view="full")["result"]["matches"][0]
-    assert set(short) <= set(full) and len(full) > len(short)
+    # the full view adds fields (the short row's `health` is replaced by probe_status and probe_age_hours)
+    assert len(full) > len(short) and {"description", "endpoint_url", "probe_status"} <= set(full)
+    assert full["listing_id"] == short["listing_id"] and "use" in short and "use" in full
 
 
 def test_check_listing_honours_the_extra_fields(client):
@@ -49,16 +51,27 @@ def test_check_listing_honours_the_extra_fields(client):
 
 
 def test_check_listing_from_an_agent_card(client):
-    env = client.check_listing(agent_card_url="https://certify.sarnai.dev/.well-known/agent-card.json")
-    assert env["ok"] and env["result"]["submitted"] is False
+    # The board reads the card (GET only) and fills name, description and endpoint from it.
+    env = client.check_listing(agent_card_url="https://board.sarnai.dev/a2a/.well-known/agent-card.json")
+    assert env["ok"] and env["result"]["valid"] is True and env["result"]["submitted"] is False
+    assert env["result"]["normalized_listing"]["name"] == "Agent Discovery Board by SarnAI"
+
+
+USE_KEYS = {"access", "gate", "price", "recipe", "check"}
 
 
 def test_the_use_block_reaches_the_caller(client):
-    found = client.find_agents("web search", limit=1)["result"]["matches"][0]["listing_id"]
-    raw = client.describe_listing(found)["result"]
-    via_tool = json.loads(_tools.describe_listing(found, client=client))["result"]
-    assert {"access", "gate", "price", "recipe"} <= set(raw["use"])
-    assert via_tool["use"] == raw["use"]
+    found = client.find_agents("web search", limit=2)["result"]["matches"]
+    full = client.find_agents("web search", limit=2, view="full")["result"]["matches"]
+    assert all(set(m["use"]) == USE_KEYS for m in found + full)
+    listing = client.search_listings("web search", limit=1)["listings"][0]
+    assert set(listing["use"]) == USE_KEYS and set(client.get_listing(listing["id"])["use"]) == USE_KEYS
+    lid = found[0]["listing_id"]
+    raw = client.describe_listing(lid)["result"]
+    via_tool = json.loads(_tools.describe_listing(lid, client=client))["result"]
+    assert set(raw["use"]) == USE_KEYS and via_tool["use"] == raw["use"]
+    via_find = json.loads(_tools.find_agents("web search", 2, client=client))["result"]["matches"]
+    assert all(set(m["use"]) == USE_KEYS for m in via_find)
 
 
 def test_result_with_id_accepts_its_body_and_refuses_an_unknown_exam(client):
